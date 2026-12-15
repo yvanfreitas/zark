@@ -62,7 +62,7 @@ Every command accepts `--dir <folder>` (default: `architecture`).
 
 Git and PRs use the `git` and provider CLI already authenticated on the machine: `gh` on GitHub, `glab` on GitLab (where the PR becomes an MR). The provider comes from `git.provider: github | gitlab` in `zark.yaml`; without it, a remote whose host contains `gitlab` picks GitLab. Zark never asks for, reads or stores a token, and never runs `push --force`.
 
-## Code level (TypeScript, alpha)
+## Code level (TypeScript and Go, alpha)
 
 > **Alpha.** Opt-in and off by default: nothing is scanned, parsed or generated until a component has `source`, so projects that do not use it pay nothing. The file format and the counts may still change between minor versions; regenerate with `zark scan` after upgrading.
 
@@ -73,6 +73,8 @@ Calls that cannot be pinned to a piece are counted, not guessed:
 - `unresolved`: calls whose target the scanner cannot determine: dynamic or untyped receivers, globals such as `console.log` and built-in methods such as `items.map(...)`. Calls to non-exported local declarations are internal: they are neither drawn nor counted
 - `external`: call sites into packages outside the repository (counted per call, not per import). Workspace packages count as external
 - `unowned`: call sites into repository files that no component claims in `source` (also per call)
+
+**Go.** `.go` files are scanned too, with no Go toolchain needed. Each file is a module; a package spans its directory, so a method declared in another file of the package is listed as a member of its type, and calls between files of a package resolve. Exported (capitalized) declarations are the pieces: a `struct` is a class whose members are its exported methods, an `interface` is an interface, other named types are types, `var`/`const` are consts. Embedding is drawn as `extends`. Imports resolve through the `module` line of every `go.mod` in the repository; the standard library and other modules count as `external`. Method calls resolve when the syntax names the type: the receiver, a typed parameter or `var`, a `x := T{}` / `&T{}` literal, or a struct field (`s.repo.Save()`). Values returned by calls are untyped, so their methods count as `unresolved`. `_test.go` files, `testdata/` and `vendor/` are skipped by default.
 
 Run `zark scan --check` on every PR, not only on changes under `architecture/`: a source-only change is what makes a graph stale. Use a separate workflow without a `paths` filter (a filter applies to the whole workflow), with `@ewcodes/zark` as a devDependency:
 
@@ -90,7 +92,7 @@ jobs:
       - run: npx zark scan --check
 ```
 
-`source` entries are paths or globs relative to the repository root; absolute paths and `..` are rejected (E014). Optional `code.tsconfig` and `code.exclude` in `zark.yaml` pick the tsconfig used for path aliases (a `code.tsconfig` that cannot be read is reported by `zark scan`) and the globs to skip (default: `**/*.{test,spec}.*`, `**/__tests__/**`, `**/*.d.ts`, `**/generated/**`).
+`source` entries are paths or globs relative to the repository root; absolute paths and `..` are rejected (E014). Optional `code.tsconfig` and `code.exclude` in `zark.yaml` pick the tsconfig used for path aliases (a `code.tsconfig` that cannot be read is reported by `zark scan`) and the globs to skip (default: `**/*.{test,spec}.*`, `**/__tests__/**`, `**/*.d.ts`, `**/generated/**`, `**/*_test.go`, `**/testdata/**`, `**/vendor/**`).
 
 ## Icons
 

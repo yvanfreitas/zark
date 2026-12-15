@@ -5,8 +5,8 @@ import { lineOf, type Project } from '../project.js';
 import { PROBLEM_EN, type Params } from '../messages.js';
 import type { Problem } from '../validate.js';
 
-export const DEFAULT_EXCLUDE = ['**/*.{test,spec}.*', '**/__tests__/**', '**/*.d.ts', '**/generated/**'];
-const EXTENSIONS = /\.(ts|tsx|mts|cts|js|jsx|mjs)$/;
+export const DEFAULT_EXCLUDE = ['**/*.{test,spec}.*', '**/__tests__/**', '**/*.d.ts', '**/generated/**', '**/*_test.go', '**/testdata/**', '**/vendor/**'];
+const EXTENSIONS = /\.(ts|tsx|mts|cts|js|jsx|mjs|go)$/;
 
 /** Nearest ancestor of `dir` that holds a `.git`, else the parent of `dir`. */
 export function repoRootOf(dir: string): string {

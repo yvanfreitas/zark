@@ -1,12 +1,13 @@
 // `zark scan`: generates `code/<component>.yaml` for every component with `source` (spec sections
 // 3-5). Reads the filesystem; the graph itself is built by the pure `buildGraph`.
 import { readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, posix, resolve } from 'node:path';
 import { loadProject, type Project } from '../project.js';
 import type { CodeGraph } from '../schema.js';
 import type { Problem } from '../validate.js';
 import { createDoc, removeFile, toText, writeAtomic } from '../writer.js';
 import { extractModule, loadParser, type ModuleFacts } from './extract.js';
+import { extractGoPackage, loadGoModules } from './go.js';
 import { buildGraph } from './graph.js';
 import { loadAliases, resolveSpecifier } from './resolve.js';
 import { claimFiles, DEFAULT_EXCLUDE, listSourceFiles, repoRootOf, sourceEntries } from './sources.js';
@@ -58,6 +59,7 @@ export async function scanProject(dir: string, opts: { check?: boolean; only?: s
   const tsconfig = project.config.code?.tsconfig;
   const aliases = await loadAliases(repoRoot, tsconfig ?? 'tsconfig.json', tsconfig ? (file, reason) => warnings.push(`code.tsconfig: ${file} is ${reason}; path aliases are not resolved`) : undefined);
   const files = new Set(await listSourceFiles(repoRoot, project.config.code?.exclude ?? DEFAULT_EXCLUDE));
+  aliases.go = await loadGoModules(repoRoot, files);
 
   const sourced = new Map<string, string[]>();
   for (const [id, { entity }] of project.entities) {
@@ -76,15 +78,21 @@ export async function scanProject(dir: string, opts: { check?: boolean; only?: s
   const queue = [...owner].filter(([, id]) => scannedIds.has(id)).map(([file]) => file);
   // The scanned files are all parsed, so read them concurrently up front; imported ones follow lazily.
   const prefetched = new Map(await Promise.all(queue.map(async (path) => [path, await readSource(repoRoot, path)] as const)));
+  const source = (path: string) => (prefetched.has(path) ? prefetched.get(path) : readSource(repoRoot, path));
   for (let i = 0; i < queue.length; i++) {
     const path = queue[i];
     if (facts.has(path)) continue;
-    const mod = parseModule(path, prefetched.has(path) ? prefetched.get(path) : await readSource(repoRoot, path));
-    facts.set(path, mod);
-    const specs = [...(scannedIds.has(owner.get(path)!) ? mod.imports.map((x) => x.from) : []), ...mod.reexports.map((x) => x.from)];
-    for (const spec of specs) {
-      const target = resolveSpecifier(path, spec, files, aliases);
-      if (target !== 'external' && owner.has(target) && !facts.has(target)) queue.push(target);
+    // A Go package spans its directory's files, so they are read together.
+    const parsed = path.endsWith('.go')
+      ? extractGoPackage(await Promise.all([...files].filter((f) => f.endsWith('.go') && posix.dirname(f) === posix.dirname(path)).map(async (f) => ({ path: f, text: await source(f) }))))
+      : [parseModule(path, await source(path))];
+    for (const mod of parsed) {
+      facts.set(mod.path, mod);
+      const specs = [...(scannedIds.has(owner.get(mod.path)!) ? mod.imports.map((x) => x.from) : []), ...mod.reexports.map((x) => x.from)];
+      for (const spec of specs) {
+        const target = resolveSpecifier(mod.path, spec, files, aliases);
+        if (target !== 'external' && owner.has(target) && !facts.has(target)) queue.push(target);
+      }
     }
   }
 
