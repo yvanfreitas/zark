@@ -67,7 +67,9 @@ export function buildGraph(
     const hint = site.target;
     if (hint.ref === 'unknown') return 'calls';
     if (hint.ref === 'binding') return resolveName(path, hint.name, hint.member, false);
-    const target = resolveName(path, hint.typeName, undefined, true);
+    // A qualified type (`pkg.T`, from Go) is a namespace member: the member names the piece.
+    const [name, qualified] = hint.typeName.split('.', 2);
+    const target = resolveName(path, name, qualified, true);
     if (typeof target === 'string') return target;
     // An instance call needs a class or interface; an interface is the target itself (implementations are not guessed).
     if (target.piece.kind !== 'class' && target.piece.kind !== 'interface') return 'calls';
@@ -81,12 +83,15 @@ export function buildGraph(
     const id = owner.get(t.path)!;
     return `${id === component ? '' : `${id}:`}${t.path}#${pieceName(t.piece, t.member)}`;
   };
-  // A site's `from` (`piece`, `Class.method` or `Class.constructor`) normalized like a target.
+  // A site's `from` (`piece`, `Class.method` or `Class.constructor`) normalized like a target. A Go
+  // method may sit in another file of its type's package: the name then resolves to that file's piece.
   const fromEndpoint = (mod: ModuleFacts, from: string): string => {
     if (!from) return mod.path;
     const [name, member] = from.split('.', 2);
     const piece = mod.pieces.find((p) => p.name === name);
-    return `${mod.path}#${piece ? pieceName(piece, member) : name}`;
+    if (piece) return `${mod.path}#${pieceName(piece, member)}`;
+    const elsewhere = resolveName(mod.path, name, member, true);
+    return typeof elsewhere === 'string' ? `${mod.path}#${name}` : endpoint(elsewhere);
   };
 
   for (const path of [...owned].sort(byString)) {

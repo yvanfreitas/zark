@@ -4,8 +4,10 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, posix, relative, sep } from 'node:path';
 import type { ModuleFacts } from './extract.js';
+import { resolveGoImport } from './go.js';
 
-export type Aliases = { baseUrl?: string; paths: [pattern: string, targets: string[]][] };
+/** `go`: each `go.mod` module path and its repo-relative directory, for Go import paths. */
+export type Aliases = { baseUrl?: string; paths: [pattern: string, targets: string[]][]; go?: [module: string, dir: string][] };
 
 const EXTS = ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs'];
 const toPosix = (p: string) => p.replaceAll(sep, '/');
@@ -77,6 +79,7 @@ function probe(base: string, files: Set<string>): string | undefined {
 }
 
 export function resolveSpecifier(fromPath: string, spec: string, files: Set<string>, aliases: Aliases): string | 'external' {
+  if (fromPath.endsWith('.go')) return resolveGoImport(fromPath, spec, files, aliases.go ?? []);
   if (spec.startsWith('./') || spec.startsWith('../') || spec === '.' || spec === '..') {
     return probe(posix.normalize(posix.join(posix.dirname(fromPath), spec)), files) ?? 'external';
   }

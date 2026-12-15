@@ -2,7 +2,7 @@
 # @ewcodes/zark as a devDependency (`npm ci` installs it; a bare `npx zark` would fetch the
 # unrelated unscoped `zark` package).
 # Code graphs (`zark scan --check`) need their own workflow without a `paths` filter, because a
-# source-only change is what makes them stale: see "Code level (TypeScript)" in the README.
+# source-only change is what makes them stale: see "Code level (TypeScript and Go)" in the README.
 # This repository does not run that one.
 name: architecture
 on:
